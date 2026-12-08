@@ -31,3 +31,9 @@ dataset/                    Original zipped Kaggle CSVs
 artifacts/                  Saved model and explainers loaded by the app (created in Section 1)
 requirements.txt            Pinned dependencies
 ```
+
+## Run the app with Docker
+```bash
+docker compose -f 4_deployment_mlops/docker-compose.yml up -d --build
+```
+Then open `http://<server-address>:5000`. See `4_deployment_mlops/README.md` for details.

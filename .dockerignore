@@ -1,0 +1,10 @@
+# Files Docker does not need to copy when building the image (keeps the build small and fast)
+.venv/
+.git/
+dataset/
+1_data_and_models/
+3_explanation_evaluation/
+5_report/
+*.pdf
+**/__pycache__/
+**/.ipynb_checkpoints/

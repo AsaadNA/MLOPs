@@ -1,0 +1,15 @@
+# Run the app with one command, from the project root:
+#   docker compose -f 4_deployment_mlops/docker-compose.yml up -d --build
+
+name: airline-explainer            # project name, keeps our container separate from others on this machine
+
+services:
+  app:
+    build:
+      context: ..                  # build from the project root (one folder up)
+      dockerfile: 4_deployment_mlops/Dockerfile
+    image: airline-explainer:latest
+    container_name: airline-explainer
+    ports:
+      - "5000:5000"                # <port on the VM>:<port inside the container>
+    restart: unless-stopped        # start again automatically after a crash or VM reboot
