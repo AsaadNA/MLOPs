@@ -4,13 +4,14 @@
 |---|---|
 | `build_explainers.py` | Builds the LIME and SHAP explainers **once** and saves them to `../artifacts/` |
 | `explain.py` | Small helper functions: `explain_lime()`, `explain_shap()`, `agreement()`, `fidelity_label()`. Also used by Section 3 |
-| `app.py` | Streamlit app: takes one passenger, checks the input, shows the prediction, LIME and SHAP explanations, their diagnostics, the agreement between them, and a plain-language summary |
+| `app.py` | Flask app: reads one passenger from the form, checks the input, and shows the prediction, LIME and SHAP explanations, their diagnostics, the agreement between them, and a plain-language summary |
+| `templates/index.html` | The single web page: input form on top, results below |
 
 ## Run it
 From the project folder:
 ```bash
 python 2_web_app/build_explainers.py   # only needed once (the explainers are already saved in artifacts/)
-streamlit run 2_web_app/app.py
+python 2_web_app/app.py               # then open http://localhost:5000
 ```
 
 ## How the explanations are set up
