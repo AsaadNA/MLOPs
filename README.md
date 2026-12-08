@@ -18,3 +18,16 @@ python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 ```
+
+## Project structure
+The folders follow the five sections of the project brief.
+```
+1_data_and_models/          Section 1: EDA, model training and tuning
+2_web_app/                  Section 2: Streamlit app and LIME/SHAP helper functions
+3_explanation_evaluation/   Section 3: evaluation on 30 test passengers, case studies, seed stability
+4_deployment_mlops/         Section 4: deployment notes
+5_report/                   Section 5: final report
+dataset/                    Original zipped Kaggle CSVs
+artifacts/                  Saved model and explainers loaded by the app (created in Section 1)
+requirements.txt            Pinned dependencies
+```
