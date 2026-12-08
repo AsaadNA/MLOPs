@@ -13,9 +13,34 @@ import dill
 import numpy as np
 import pandas as pd
 from pathlib import Path
+from lime.lime_tabular import LimeTabularExplainer
 
 # Folder where all saved files live: <project>/artifacts
 ARTIFACTS = Path(__file__).resolve().parent.parent / "artifacts"
+
+
+def make_lime_explainer(training_data, info, seed=42):
+    """Create a LIME explainer. Used by build_explainers.py (seed 42) and by the
+    seed-stability check in Section 3 (5 different seeds)."""
+    features = info["features"]
+
+    # The 4 text columns were turned into numbers (for example Class: Eco=0, Eco Plus=1, Business=2).
+    # We tell LIME which columns they are, and give it the text names so the plots are readable.
+    categorical_features = [features.index(col) for col in info["category_maps"]]
+    categorical_names = {}
+    for col, mapping in info["category_maps"].items():
+        # mapping looks like {"Eco": 0, "Eco Plus": 1, "Business": 2}, so sort the names by their number
+        categorical_names[features.index(col)] = sorted(mapping, key=mapping.get)
+
+    return LimeTabularExplainer(
+        training_data=training_data.values,               # numbers only (numpy array)
+        feature_names=features,
+        class_names=["Neutral/Dissatisfied", "Satisfied"],
+        categorical_features=categorical_features,
+        categorical_names=categorical_names,
+        mode="classification",                             # we predict a class, so LIME explains its probability
+        random_state=seed,                                 # fixed seed, so results can be reproduced
+    )
 
 
 def load_artifacts():
