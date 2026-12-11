@@ -14,6 +14,7 @@ A web app that predicts whether an airline passenger is **satisfied** or **neutr
 | Model | Test accuracy | Test F1 | Test ROC-AUC |
 |---|---|---|---|
 | Logistic Regression (interpretable baseline) | 0.875 | 0.853 | 0.927 |
+| Logistic Regression with Elastic Net | 0.875 | 0.853 | 0.927 |
 | Random Forest | 0.962 | 0.955 | 0.994 |
 | **Gradient Boosting (final model)** | **0.963** | **0.957** | **0.995** |
 
