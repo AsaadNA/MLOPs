@@ -1,41 +1,112 @@
 <!DOCTYPE html>
 <!-- The single page of the app: the input form at the top, the results below it -->
-<html>
+<html lang="en">
 <head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Airline Satisfaction Explainer</title>
   <style>
-    body   { font-family: Arial, sans-serif; max-width: 1100px; margin: 30px auto; padding: 0 20px; color: #222; }
-    .grid  { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px 20px; }
-    .two   { display: grid; grid-template-columns: 1fr 1fr; gap: 30px; }
-    label  { font-size: 13px; display: block; }
-    input, select { width: 100%; padding: 4px; }
-    button { margin-top: 15px; padding: 10px 25px; font-size: 16px; background: #00798c; color: white; border: none; cursor: pointer; }
-    .error { background: #fde2e2; padding: 10px; border-left: 4px solid #d1495b; }
-    .note  { background: #e7f3f5; padding: 10px; border-left: 4px solid #00798c; }
-    .warn  { background: #fff4d6; padding: 10px; border-left: 4px solid #e0a100; }
-    table  { border-collapse: collapse; width: 100%; }
-    td     { border: 1px solid #ddd; padding: 6px; }
-    img    { width: 100%; }
+    /* ---------- Colours used everywhere ---------- */
+    :root {
+      --teal: #00798c;  --teal-light: #e6f2f4;
+      --red: #d1495b;   --red-light: #fbe9eb;
+      --amber: #c98a00; --amber-light: #fff5dc;
+      --green: #2e8b57; --green-light: #e7f5ec;
+      --text: #1f2933;  --muted: #616e7c;  --border: #e4e7eb;  --page: #f4f6f8;
+    }
+
+    /* ---------- Page layout ---------- */
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: "Segoe UI", Roboto, Arial, sans-serif; color: var(--text); background: var(--page); line-height: 1.5; }
+    .container { max-width: 1150px; margin: 0 auto; padding: 0 20px 40px; }
+
+    /* Header banner */
+    header { background: linear-gradient(120deg, #005f6e, #00798c 60%, #30a3b5); color: white; padding: 28px 20px; margin-bottom: 25px; }
+    header .container { padding-bottom: 0; }
+    header h1 { margin: 0 0 6px; font-size: 28px; }
+    header p  { margin: 4px 0; opacity: 0.92; }
+
+    /* White "card" boxes around each part of the page */
+    .card { background: white; border: 1px solid var(--border); border-radius: 10px; padding: 20px 24px; margin-bottom: 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.04); }
+    .card h2 { margin-top: 0; font-size: 20px; color: var(--teal); }
+    .card h3 { font-size: 16px; margin: 18px 0 10px; }
+
+    /* Grids: 4 columns for the form, 2 for LIME/SHAP. On a phone they become 1 column */
+    .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px 18px; align-items: end; }   /* end = boxes line up even if a label wraps */
+    .two  { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+    @media (max-width: 800px) { .grid { grid-template-columns: 1fr 1fr; } .two { grid-template-columns: 1fr; } }
+
+    /* ---------- Form ---------- */
+    label { font-size: 13px; color: var(--muted); display: block; font-weight: 600; }
+    input, select { width: 100%; margin-top: 4px; padding: 8px 10px; font-size: 14px; border: 1px solid #cbd2d9; border-radius: 6px; background: white; color: var(--text); }
+    input:focus, select:focus { outline: none; border-color: var(--teal); box-shadow: 0 0 0 3px var(--teal-light); }
+    button { margin-top: 20px; padding: 12px 30px; font-size: 16px; font-weight: 600; background: var(--teal); color: white; border: none; border-radius: 8px; cursor: pointer; }
+    button:hover { background: #005f6e; }
+    button:disabled { background: #7fb8c2; cursor: wait; }
+
+    /* ---------- Message boxes ---------- */
+    .box   { padding: 12px 16px; border-radius: 8px; border-left: 5px solid; margin: 15px 0; }
+    .error { background: var(--red-light);   border-color: var(--red); }
+    .note  { background: var(--teal-light);  border-color: var(--teal); }
+    .warn  { background: var(--amber-light); border-color: var(--amber); }
+
+    /* ---------- Prediction ---------- */
+    .badge { display: inline-block; padding: 8px 18px; border-radius: 30px; font-size: 22px; font-weight: 700; color: white; }
+    .badge.yes { background: var(--green); }
+    .badge.no  { background: var(--red); }
+    /* Probability bar: green part = P(Satisfied), red part = the rest */
+    .bar { display: flex; height: 26px; border-radius: 6px; overflow: hidden; margin: 15px 0 6px; font-size: 13px; color: white; font-weight: 600; }
+    .bar div { display: flex; align-items: center; padding: 0 8px; white-space: nowrap; }
+    .bar .sat { background: var(--green); }
+    .bar .dis { background: var(--red); justify-content: flex-end; }
+
+    /* Small coloured label for LIME's fidelity */
+    .chip { display: inline-block; padding: 2px 10px; border-radius: 12px; font-size: 12px; font-weight: 700; }
+    .chip.good { background: var(--green-light); color: var(--green); }
+    .chip.mid  { background: var(--amber-light); color: var(--amber); }
+    .chip.bad  { background: var(--red-light);   color: var(--red); }
+
+    /* Number tiles for the agreement section */
+    .tiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 15px; margin-bottom: 15px; }
+    .tile  { background: var(--page); border-radius: 8px; padding: 14px; text-align: center; }
+    .tile .num { font-size: 30px; font-weight: 700; color: var(--teal); }
+    .tile .lbl { font-size: 13px; color: var(--muted); }
+
+    /* Tables */
+    table { border-collapse: collapse; width: 100%; font-size: 14px; }
+    td { border-bottom: 1px solid var(--border); padding: 7px 6px; }
+    td:last-child { text-align: right; font-weight: 600; }
+    img { width: 100%; border: 1px solid var(--border); border-radius: 6px; }
+    .small { font-size: 12px; color: var(--muted); }
+    footer { text-align: center; color: var(--muted); font-size: 13px; }
   </style>
 </head>
 <body>
 
-<h1>✈️ Will this passenger be satisfied?</h1>
-<!-- Team members -->
-<p style="color: #555">Machine Learning, Project 2 · By <b>Asaad Noman Abbasi (36408)</b> &amp; <b>M Afnan Ul Haq (36376)</b></p>
-<p>Enter one passenger's details. The model predicts whether they are <b>satisfied</b>,
-   and <b>LIME</b> and <b>SHAP</b> explain <i>why</i>.</p>
+<!-- ===================== HEADER ===================== -->
+<header>
+  <div class="container">
+    <h1>✈️ Will this passenger be satisfied?</h1>
+    <p>Enter one passenger's details. The model predicts whether they are <b>satisfied</b>,
+       and <b>LIME</b> and <b>SHAP</b> explain <i>why</i>.</p>
+    <!-- Team members -->
+    <p class="small" style="color: white">Machine Learning, Project 2 · By <b>Asaad Noman Abbasi (36408)</b> &amp; <b>M Afnan Ul Haq (36376)</b></p>
+  </div>
+</header>
+
+<div class="container">
 
 <!-- Input errors (only shown if the input was invalid) -->
 {% if errors %}
-<div class="error"><b>Please fix the input:</b>
+<div class="box error"><b>Please fix the input:</b>
   <ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>
 </div>
 {% endif %}
 
 <!-- ===================== INPUT FORM ===================== -->
-<form method="post">
-  <h3>Passenger and trip</h3>
+<!-- "#results" makes the page jump straight to the results after submitting -->
+<form method="post" action="/#results" class="card" onsubmit="showWorking()">
+  <h2>Passenger and trip</h2>
   <div class="grid">
     <!-- One dropdown per category (Gender, Customer Type, Type of Travel, Class) -->
     {% for col, options in categories.items() %}
@@ -55,81 +126,113 @@
     {% endfor %}
   </div>
 
-  <h3>Service ratings (1 = very poor, 5 = excellent, 0 = not applicable)</h3>
+  <h2 style="margin-top: 25px">Service ratings</h2>
+  <p class="small">1 = very poor, 5 = excellent, 0 = not applicable (the passenger didn't use the service)</p>
   <div class="grid">
+    <!-- One dropdown (0 to 5) per service rating -->
     {% for col in ratings %}
     <label>{{ col }}
-      <input type="number" name="{{ col }}" value="{{ values.get(col, '') }}" min="0" max="5" step="1" required>
+      <select name="{{ col }}">
+        {% for r in range(6) %}
+        <option value="{{ r }}" {% if values.get(col)|string == r|string %}selected{% endif %}>
+          {{ r }}{% if r == 0 %} (not applicable){% elif r == 1 %} (very poor){% elif r == 5 %} (excellent){% endif %}
+        </option>
+        {% endfor %}
+      </select>
     </label>
     {% endfor %}
   </div>
 
-  <button type="submit">Predict and explain</button>
+  <button type="submit" id="submit-btn">Predict and explain</button>
 </form>
 
 <!-- ===================== RESULTS (only after a valid submit) ===================== -->
 {% if result %}
-<hr>
-<h2>1. Prediction</h2>
-<p style="font-size: 20px">Predicted outcome: <b>{{ result.prediction }}</b></p>
-<table>
-  <tr><td>P(Satisfied)</td><td>{{ "%.1f" % (result.prob * 100) }}%</td></tr>
-  <tr><td>P(Neutral or Dissatisfied)</td><td>{{ "%.1f" % ((1 - result.prob) * 100) }}%</td></tr>
-</table>
-<p class="note">Both LIME and SHAP explain the <b>same output: the probability that the passenger is Satisfied
-  (probability scale, 0 to 1)</b>. Positive values push towards Satisfied; negative values push away from it.</p>
+<div id="results"></div>
 
-<h2>2. Why did the model predict this?</h2>
-<div class="two">
-  <div>
-    <h3>LIME</h3>
-    <p>LIME fits a simple linear model to 5,000 fake passengers similar to this one.</p>
-    <img src="data:image/png;base64,{{ result.lime_chart }}">
-    <h4>LIME diagnostics</h4>
-    <table>
-      <tr><td>Local weighted fidelity (R²)</td><td>{{ "%.3f" % result.lime.fidelity_r2 }} ({{ result.lime_label }})</td></tr>
-      <tr><td>Black-box model prediction, P(Satisfied)</td><td>{{ "%.3f" % result.lime.model_prediction }}</td></tr>
-      <tr><td>LIME surrogate prediction, P(Satisfied)</td><td>{{ "%.3f" % result.lime.surrogate_prediction }}</td></tr>
-    </table>
+<!-- 1. Prediction -->
+<div class="card">
+  <h2>1. Prediction</h2>
+  <span class="badge {{ 'yes' if result.prob >= 0.5 else 'no' }}">{{ result.prediction }}</span>
+
+  <!-- Probability bar (the width of each part is its probability) -->
+  <div class="bar">
+    <div class="sat" style="width: {{ result.prob * 100 }}%">{% if result.prob >= 0.15 %}Satisfied {{ "%.1f" % (result.prob * 100) }}%{% endif %}</div>
+    <div class="dis" style="width: {{ (1 - result.prob) * 100 }}%">{% if result.prob <= 0.85 %}Not satisfied {{ "%.1f" % ((1 - result.prob) * 100) }}%{% endif %}</div>
   </div>
-  <div>
-    <h3>SHAP</h3>
-    <p>SHAP starts from the average prediction (baseline) and shows how each feature moves it.</p>
-    <img src="data:image/png;base64,{{ result.shap_chart }}">
-    <h4>SHAP diagnostics (scale: probability of Satisfied)</h4>
-    <table>
-      <tr><td>Baseline (expected value)</td><td>{{ "%.4f" % result.shap.baseline }}</td></tr>
-      <tr><td>Reconstructed output (baseline + sum of SHAP values)</td><td>{{ "%.4f" % result.shap.reconstructed }}</td></tr>
-      <tr><td>Black-box model prediction</td><td>{{ "%.4f" % result.shap.model_prediction }}</td></tr>
-      <tr><td>Absolute reconstruction error</td><td>{{ "%.2e" % result.shap.error }}</td></tr>
-    </table>
-    <p style="font-size: 12px">In the chart, categories appear as numbers: Gender (Male=0, Female=1),
-      Customer Type (disloyal=0, loyal=1), Type of Travel (Personal=0, Business=1), Class (Eco=0, Eco Plus=1, Business=2).</p>
+  <p class="small">P(Satisfied) = {{ "%.1f" % (result.prob * 100) }}% · P(Neutral or Dissatisfied) = {{ "%.1f" % ((1 - result.prob) * 100) }}%</p>
+
+  <!-- In plain words -->
+  <h3>In plain words</h3>
+  <p>The model estimates a <b>{{ "%.0f" % (result.prob * 100) }}% chance</b> that this passenger is satisfied,
+     so it predicts <b>{{ result.prediction }}</b>. The three things that mattered most (according to SHAP) were:</p>
+  <ul>
+    {% for feature, value, direction in result.reasons %}
+    <li><b>{{ feature }}</b> (value: {{ value }}) made satisfaction <b>{{ direction }}</b> likely.</li>
+    {% endfor %}
+  </ul>
+
+  <div class="box note">Both LIME and SHAP explain the <b>same output: the probability that the passenger is Satisfied
+    (probability scale, 0 to 1)</b>. Positive values push towards Satisfied; negative values push away from it.</div>
+</div>
+
+<!-- 2. LIME and SHAP side by side -->
+<div class="card">
+  <h2>2. Why did the model predict this?</h2>
+  <div class="two">
+    <div>
+      <h3>LIME
+        <!-- Colour of the label: green = good fit, amber = use with caution, red = do not trust -->
+        <span class="chip {{ 'good' if result.lime.fidelity_r2 > 0.7 else ('mid' if result.lime.fidelity_r2 > 0.5 else 'bad') }}">
+          R² {{ "%.2f" % result.lime.fidelity_r2 }} · {{ result.lime_label }}</span>
+      </h3>
+      <p class="small">LIME fits a simple linear model to 5,000 fake passengers similar to this one.</p>
+      <img src="data:image/png;base64,{{ result.lime_chart }}" alt="LIME chart">
+      <h3>LIME diagnostics</h3>
+      <table>
+        <tr><td>Local weighted fidelity (R²)</td><td>{{ "%.3f" % result.lime.fidelity_r2 }} ({{ result.lime_label }})</td></tr>
+        <tr><td>Black-box model prediction, P(Satisfied)</td><td>{{ "%.3f" % result.lime.model_prediction }}</td></tr>
+        <tr><td>LIME surrogate prediction, P(Satisfied)</td><td>{{ "%.3f" % result.lime.surrogate_prediction }}</td></tr>
+      </table>
+    </div>
+    <div>
+      <h3>SHAP <span class="chip good">exact: error {{ "%.0e" % result.shap.error }}</span></h3>
+      <p class="small">SHAP starts from the average prediction (baseline) and shows how each feature moves it.</p>
+      <img src="data:image/png;base64,{{ result.shap_chart }}" alt="SHAP waterfall chart">
+      <h3>SHAP diagnostics (scale: probability of Satisfied)</h3>
+      <table>
+        <tr><td>Baseline (expected value)</td><td>{{ "%.4f" % result.shap.baseline }}</td></tr>
+        <tr><td>Reconstructed output (baseline + sum of SHAP values)</td><td>{{ "%.4f" % result.shap.reconstructed }}</td></tr>
+        <tr><td>Black-box model prediction</td><td>{{ "%.4f" % result.shap.model_prediction }}</td></tr>
+        <tr><td>Absolute reconstruction error</td><td>{{ "%.2e" % result.shap.error }}</td></tr>
+      </table>
+      <p class="small">In the chart, categories appear as numbers: Gender (Male=0, Female=1),
+        Customer Type (disloyal=0, loyal=1), Type of Travel (Personal=0, Business=1), Class (Eco=0, Eco Plus=1, Business=2).</p>
+    </div>
   </div>
 </div>
 
-<h2>3. Do LIME and SHAP agree?</h2>
-<table>
-  <tr><td>LIME top 3</td><td>{{ result.agree.lime_top3 | join(", ") }}</td></tr>
-  <tr><td>SHAP top 3</td><td>{{ result.agree.shap_top3 | join(", ") }}</td></tr>
-  <tr><td>Top-3 agreement (shared features / 3)</td><td>{{ "%.2f" % result.agree.top3_agreement }}</td></tr>
-  <tr><td>Direction agreement (shared features with the same sign)</td>
-      <td>{% if result.agree.direction_agreement is none %}n/a (no shared features){% else %}{{ "%.2f" % result.agree.direction_agreement }}{% endif %}</td></tr>
-</table>
+<!-- 3. Agreement -->
+<div class="card">
+  <h2>3. Do LIME and SHAP agree?</h2>
+  <div class="tiles">
+    <div class="tile"><div class="num">{{ result.agree.shared | length }} / 3</div><div class="lbl">top-3 features shared</div></div>
+    <div class="tile"><div class="num">{% if result.agree.direction_agreement is none %}n/a{% else %}{{ "%.0f" % (result.agree.direction_agreement * 100) }}%{% endif %}</div>
+      <div class="lbl">shared features pushing the same way</div></div>
+  </div>
+  <table>
+    <tr><td>LIME top 3</td><td>{{ result.agree.lime_top3 | join(", ") }}</td></tr>
+    <tr><td>SHAP top 3</td><td>{{ result.agree.shap_top3 | join(", ") }}</td></tr>
+    <tr><td>Top-3 agreement (shared features / 3)</td><td>{{ "%.2f" % result.agree.top3_agreement }}</td></tr>
+    <tr><td>Direction agreement (shared features with the same sign)</td>
+        <td>{% if result.agree.direction_agreement is none %}n/a (no shared features){% else %}{{ "%.2f" % result.agree.direction_agreement }}{% endif %}</td></tr>
+  </table>
+  <p>{% if result.lime.fidelity_r2 > 0.7 %}LIME's simple model fits well here, so its explanation is fairly reliable.
+     {% else %}LIME's simple model does <b>not</b> fit well here, so trust SHAP more than LIME for this passenger.{% endif %}</p>
+</div>
 
-<h2>4. In plain words</h2>
-<p>The model estimates a <b>{{ "%.0f" % (result.prob * 100) }}% chance</b> that this passenger is satisfied,
-   so it predicts <b>{{ result.prediction }}</b>. The three things that mattered most were:</p>
-<ul>
-  {% for feature, value, direction in result.reasons %}
-  <li><b>{{ feature }}</b> (value: {{ value }}) made satisfaction <b>{{ direction }}</b> likely.</li>
-  {% endfor %}
-</ul>
-<p>LIME and SHAP share <b>{{ result.agree.shared | length }} of their top 3</b> reasons.
-  {% if result.lime.fidelity_r2 > 0.7 %}LIME's simple model fits well here, so its explanation is fairly reliable.
-  {% else %}LIME's simple model does <b>not</b> fit well here, so trust SHAP more than LIME for this passenger.{% endif %}</p>
-
-<div class="warn"><b>Limitations of these explanations</b>
+<!-- 4. Limitations -->
+<div class="box warn"><b>Limitations of these explanations</b>
   <ul>
     <li>They explain what <b>the model</b> does, not what really makes passengers happy. They show patterns, not causes.</li>
     <li>The model is right about 96% of the time on test data, so this prediction can still be wrong.</li>
@@ -139,6 +242,18 @@
   </ul>
 </div>
 {% endif %}
+
+<footer>Gradient Boosting model · explanations by LIME and SHAP</footer>
+</div>
+
+<script>
+  // LIME takes a few seconds: show that the app is working and stop double clicks
+  function showWorking() {
+    var button = document.getElementById("submit-btn");
+    button.disabled = true;
+    button.textContent = "Working… (about 5 seconds)";
+  }
+</script>
 
 </body>
 </html>

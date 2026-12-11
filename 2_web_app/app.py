@@ -69,7 +69,7 @@ def read_and_validate(form):
 def chart_to_text(fig):
     """Turn a matplotlib chart into text (base64 PNG) so it can be shown inside the HTML page."""
     buffer = io.BytesIO()
-    fig.savefig(buffer, format="png", bbox_inches="tight")
+    fig.savefig(buffer, format="png", bbox_inches="tight", dpi=130)   # dpi 130 = sharper chart
     plt.close(fig)
     return base64.b64encode(buffer.getvalue()).decode()
 
@@ -102,7 +102,9 @@ def index():
     agree = agreement(lime_result["weights"], shap_result["values"])
 
     # Charts: LIME bar chart and SHAP waterfall
-    lime_chart = chart_to_text(lime_result["explanation"].as_pyplot_figure(label=1))
+    lime_fig = lime_result["explanation"].as_pyplot_figure(label=1)
+    lime_fig.set_size_inches(7, 8)          # taller chart, so all 22 feature labels are readable
+    lime_chart = chart_to_text(lime_fig)
     shap.plots.waterfall(shap_result["explanation"], max_display=10, show=False)
     shap_chart = chart_to_text(plt.gcf())
 
