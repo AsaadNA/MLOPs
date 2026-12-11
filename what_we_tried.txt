@@ -1,0 +1,332 @@
+PROJECT 2 - WHAT WE TRIED, WHAT WORKED, WHAT DIDN'T
+Airline Passenger Satisfaction - Explainable ML app
+For our own reference and for questions. Last updated: 11 Dec 2026.
+
+======================================================================
+1. AT A GLANCE
+======================================================================
+Final model: Gradient Boosting (200 trees, learning rate 0.1, depth 5).
+Test accuracy 0.963, F1 0.957, ROC-AUC 0.995.
+SHAP explains it exactly. LIME fits it poorly (median R2 0.42) - this is
+our main finding about the explanations.
+
+  Data ............ 129,880 passengers, 22 features, 43.4% satisfied,
+                    stratified 80/20 split, seed 42
+  Missing values .. fill arrival delay with the same row's departure delay
+  Model ........... Gradient Boosting (best CV score, small train-test gap)
+  LIME ............ LimeTabularExplainer, 5,000 samples, default settings
+                    -> R2 below 0.7 for all 30 test passengers
+  SHAP ............ TreeExplainer, 100 background rows, probability scale
+                    -> exact (error about 5e-9)
+  Agreement ....... 2 of 3 top features shared on average,
+                    same direction 98% of the time
+  App ............. Flask, in Docker on our own VM
+                    http://119.13.188.160:5000
+
+
+======================================================================
+2. DATA AND PREPROCESSING
+======================================================================
+Simple fixed rules worked. Nothing in the cleaning learns from the data,
+so it is safe to do before the split (no leakage).
+
+WORKED
+- Categories as fixed numbers (Eco=0, Eco Plus=1, Business=2, Male=0 ...).
+  Each feature stays ONE column, so LIME and SHAP map straight back to
+  the input. (One-hot would split a feature into several columns.)
+- Rating 0 kept as its own value = "not applicable". Wifi 0 is 100%
+  satisfied, so 0 does NOT mean "very bad".
+- Scaling only for Logistic Regression, inside its pipeline (trees don't
+  need scaling).
+- Missing arrival delay (393 rows, 0.3%): filled with the SAME passenger's
+  departure delay (the two are almost the same, r = 0.965).
+
+TRIED, NO GAIN: other ways to fill the missing values
+  Test 1 - hide 2,000 known arrival delays, fill them back, measure error:
+    Same row's departure delay (ours) ....  5.2 min   <- best
+    KNN (k=5, scaled features) ...........  9.6 min
+    Median ............................... 15.1 min
+    Mean ................................. 20.2 min
+  Test 2 - 3-fold CV ROC-AUC of Gradient Boosting with each method in the
+  pipeline: 0.9876 to 0.9879 for all. Too few gaps (329 in training) to
+  change the model. -> We kept our rule: most accurate, simplest, uses only
+  the passenger's own row, and the app can apply it to one passenger.
+
+PARTLY WORKED
+- Keeping both delay columns (r = 0.965). Fine for accuracy, but plain
+  Logistic Regression gives them opposite signs, and LIME/SHAP can split
+  the credit between them.
+
+FIXED
+- The EDA notebook said "fill with the median", but the code always used
+  departure delay. The text now matches the code.
+
+
+======================================================================
+3. MODELS
+======================================================================
+Each model tuned with GridSearchCV, 3-fold, scored on ROC-AUC, on the
+TRAINING set only. Test set used once at the end.
+
+  Model                 CV AUC  Train acc  Test acc  Test F1  Test AUC
+  --------------------  ------  ---------  --------  -------  --------
+  Logistic Regression   0.9260    0.874     0.875     0.853    0.927
+  LR with Elastic Net   0.9261    0.875     0.875     0.853    0.927
+  Random Forest         0.9937    1.000     0.962     0.955    0.994
+  Gradient Boosting *   0.9946    0.967     0.963     0.957    0.995
+  (* final model)
+
+Grids tried:
+  Logistic Regression: C = 0.01, 0.1, 1, 10           -> best C = 0.1
+  Elastic Net: C = 0.01, 0.1, 1 x l1_ratio 0.2/0.5/0.8 -> C 0.01, l1 0.8
+  Random Forest: trees 100/200 x depth 10/20/none     -> 200, no limit
+  Gradient Boosting: trees 100/200 x lr 0.05/0.1 x depth 3/5
+                                                      -> 200, 0.1, 5
+
+OVERFITTING CHECK (train vs test accuracy)
+- Gradient Boosting: 0.967 vs 0.963, gap 0.4 points -> very little.
+  CV AUC 0.9946 vs test AUC 0.9947 -> generalises as expected.
+- Random Forest: 1.000 vs 0.962, gap 3.8 points -> OVERFITS (trees with
+  no depth limit memorise the training set). Test score still good.
+- Logistic Regression: no gap, but too simple -> UNDERFITS.
+
+ELASTIC NET (tried, same accuracy, cleaner model)
+- Only makes sense for a linear model, so used for Logistic Regression.
+- L1 part sets useless coefficients to 0; L2 part keeps correlated
+  features stable. Needs the "saga" solver.
+- Set Departure Delay and Flight Distance to exactly 0.
+- Plain LR gave departure delay +0.15 and arrival delay -0.34 (opposite
+  signs, only because they carry the same information). Elastic Net keeps
+  arrival delay (-0.18): delays make passengers less satisfied.
+- Top 4 features the same in both: Type of Travel, Online boarding,
+  Customer Type, Inflight wifi.
+
+WHY THE BLACK BOX IS WORTH IT
+- Accuracy +8.8 points (0.875 -> 0.963); wrong predictions 3,258 -> 963
+  out of 25,976 test passengers.
+- Logistic Regression can't fit non-linear patterns (wifi 0 and 5
+  satisfied but 1-3 not; age peaks at 40-60).
+- Random Forest is almost as good, but overfits and its file is much
+  bigger -> Gradient Boosting chosen (highest CV score).
+
+
+======================================================================
+4. LIME
+======================================================================
+LIME ran fine but fits this model poorly. No passenger reached the
+course's "good" level (R2 > 0.7). Course bands (Ch19): > 0.9 excellent,
+0.7-0.9 good, 0.5-0.7 use with caution, < 0.5 do not trust.
+
+SETUP: LimeTabularExplainer on 5,000 training rows, 5,000 fake passengers
+per explanation, all 22 features, seed 42, explains P(Satisfied).
+Saved with dill (normal pickle fails because LIME contains a lambda).
+
+RESULTS ON 30 PASSENGERS
+- R2 mean 0.441, median 0.421, range 0.362-0.559.
+  24 "do not trust", 6 "use with caution", 0 "good".
+- The surrogate's prediction is on average 0.25 away from the model's
+  probability; for 5 passengers it is above 1 (e.g. 1.45), because a
+  straight line has no limits.
+- Almost the same explanation for everyone: Type of Travel is LIME's top
+  feature for 28 of 30 passengers (weight 0.465 +/- 0.010). LIME acts
+  more like a GLOBAL summary than a local explanation.
+
+WHY LIME FITS POORLY
+- The model is very non-linear (wifi 2-3 down, wifi 0/5 up) and has
+  interactions (Type of Travel x Class). One straight line can't fit that.
+- LIME samples fake passengers from the whole training data and bins
+  numbers into quartiles, so "outside the bin" mixes very different groups.
+- NOT because the model is very confident: R2 is slightly higher for very
+  confident predictions (0.45 vs 0.40).
+
+STABILITY (5 seeds, passenger 57189) - WORKED
+- Top 2 features identical in all 5 runs (Type of Travel, Customer Type),
+  CV about 3-4%.
+- 3rd place swaps between wifi (3 runs) and online boarding (2 runs),
+  CV about 13-15% (course example was 15%).
+- Sign consistency 1.0: no feature ever changed direction.
+- R2 0.364-0.407, "do not trust" every time.
+- Stable is NOT the same as correct: LIME repeats the same rough answer.
+
+KERNEL WIDTH (how "local" LIME is) - TRIED, DID NOT HELP
+  Default width = 0.75 x sqrt(22) = 3.52. Same passenger (57189):
+    width 0.5  -> R2 0.000  (breaks: surrogate just copies 0.883)
+    width 1    -> R2 0.284
+    width 2    -> R2 0.355
+    width 3.52 -> R2 0.362  (default)
+    width 6    -> R2 0.364
+- Smaller width makes the fit WORSE; very small width puts all weight on
+  the passenger itself (the "zone too small" problem, Ch19).
+- Top 3 features the same from width 1 to 6.
+- Earlier we also tried turning off discretization: R2 stayed about
+  0.41-0.43.
+- Conclusion: the low R2 comes from the model's non-linearity, not from a
+  bad setting. We kept the defaults.
+
+
+======================================================================
+5. SHAP
+======================================================================
+SHAP worked as intended: baseline + SHAP values = the model's probability
+for every passenger, error about 5e-9 ("local accuracy", Ch20).
+
+SETUP: shap.TreeExplainer(model, data=background), 100 random training
+rows as background, model_output="probability". Baseline (average
+prediction) = 0.43. Probability scale chosen so the numbers add up to
+P(Satisfied) and can be compared with LIME (boosted models are often
+explained in log-odds instead).
+
+GLOBAL VIEW (mean |SHAP| over 30 passengers) - bar + beeswarm plots
+  1. Inflight wifi service .. 0.185  non-linear: 2-3 push down (-0.16),
+                                     5 up (+0.33), 0 up most (+0.45)
+  2. Type of Travel ......... 0.127  personal travel pushes down (-0.20)
+  3. Customer Type .......... 0.066  disloyal pushes down (-0.16)
+  4. Online boarding ........ 0.035  rating 5 pushes up (+0.09)
+  5. Class .................. 0.023  business pushes up slightly
+  After the top 3, every feature averages below 0.04.
+
+Plots used: waterfall (one passenger - app and case studies),
+bar and beeswarm (30 passengers - notebook).
+
+
+======================================================================
+6. LIME vs SHAP (30 random test passengers, seed 42)
+======================================================================
+Usually 2 of 3 top features shared and almost always the same direction,
+but LIME's sizes are unreliable.
+
+  Metric                         Mean     Median   Range
+  -----------------------------  -------  -------  ----------------
+  LIME fidelity (R2)             0.441    0.421    0.362 - 0.559
+  SHAP reconstruction error      4.5e-9   5.1e-9   1.6e-10 - 7.4e-9
+  Top-3 agreement                0.656    0.667    0.333 - 1.000
+  Direction agreement            0.983    1.000    0.500 - 1.000
+
+- 25 of 30 share 2 of the 3 top features; only 1 passenger had a shared
+  feature with opposite signs.
+- LIME's top feature: Type of Travel for 28/30. SHAP's: wifi 14, Type of
+  Travel 12, others 4.
+
+CASE STUDIES (picked from the table by rule, not by hand)
+1. Best fit + strong agreement - passenger 105520, P = 0.999, R2 0.559.
+   Best R2 is still only "use with caution". Surrogate predicted 1.45.
+2. Lowest fit - passenger 57189, P = 0.883, R2 0.362.
+   Same 3 features as SHAP but very different sizes (wifi: LIME +0.08,
+   SHAP +0.18). Matching feature names is not enough.
+3. Strongest disagreement - passenger 128229, P = 0.177, R2 0.38.
+   Only 1 of 3 shared. Interaction (loyalty matters less for personal
+   travel) + correlated comfort ratings split the credit.
+
+WHICH TO TRUST: SHAP - its values add up exactly and LIME's fit is poor.
+
+
+======================================================================
+7. WEB APP AND DEPLOYMENT
+======================================================================
+TRIED / CHANGED
+- Built in Streamlit first, then rebuilt in Flask (less code, simple
+  HTML form + server-side validation, charts sent as PNG images).
+- Hosting: our own VM with Docker + Docker Compose, instead of Streamlit
+  Cloud. Public URL http://119.13.188.160:5000 (plain http).
+
+PROBLEMS WE HIT
+- LIME explainer couldn't be saved with pickle (lambda inside) -> dill.
+- Container crashed on start: missing pyarrow -> added pyarrow==26.0.1
+  to requirements.
+- Our user is not in the docker group -> docker commands run with sudo.
+- RISK: the brief says "free hosting platform"; we use our own VM. The VM
+  must stay up until grading.
+
+WORKED
+- App only LOADS saved files (model, explainers); it never retrains.
+- Input checked on the server (ranges, whole-number ratings).
+- Shows: prediction + probability bar, LIME chart + R2 with a coloured
+  trust label, SHAP waterfall + reconstruction check, top-3 agreement,
+  plain-words summary, limitations box.
+- UI restyled on 11 Dec (cards, badge, rating dropdowns, works on phones).
+
+
+======================================================================
+8. WHAT WE DELIBERATELY DID NOT DO
+======================================================================
+Kept at course level (Ch19-20). Compared against a reference notebook
+("04 - Explainable ML"); these were left out on purpose:
+- Global surrogate tree, Lasso surrogate (taught as concepts, not needed
+  for the brief).
+- Permutation importance (the SHAP bar plot answers the same question).
+- Counterfactual explanations (not required).
+- LIME written by hand, zone-radius sweep by hand (course does it on
+  paper only).
+- Consistency check across models (GB vs RF SHAP rankings) - optional,
+  skipped for time.
+- Fidelity by subgroup.
+
+LIMITATIONS
+- Explanations describe the MODEL, not what really makes passengers
+  happy (patterns, not causes).
+- Model is right ~96% of the time, so single predictions can be wrong.
+- LIME is random and fits poorly here; always check its R2.
+- Correlated features (delays, comfort ratings) can share credit
+  differently between methods.
+- SHAP's baseline depends on the 100 background rows.
+- Evaluation uses 30 passengers (stability check on 1 passenger).
+
+
+======================================================================
+9. LIKELY QUESTIONS - SHORT ANSWERS
+======================================================================
+Q: Why Gradient Boosting and not Random Forest?
+A: Highest CV ROC-AUC (0.9946 vs 0.9937), smaller train-test gap
+   (0.4 vs 3.8 points), smaller saved file. We chose on CV, not test.
+
+Q: How did you avoid data leakage?
+A: Fixed cleaning rules (nothing learned), stratified split before
+   training, scaling inside the pipeline, tuning on training folds only,
+   test set used once. SHAP background comes from training rows.
+
+Q: Is your model overfitting?
+A: No. Train 0.967 vs test 0.963, and CV AUC matches test AUC. Random
+   Forest does overfit (1.000 vs 0.962), one reason we didn't pick it.
+
+Q: Why fill missing values with departure delay, not mean/median/KNN?
+A: We tested all four: ours has the smallest error (5.2 min vs 9.6-20.2)
+   and the model score is the same for all. It also needs nothing learned.
+
+Q: What does Elastic Net add?
+A: Same accuracy as plain LR, but it removes 2 features and fixes the
+   confusing opposite signs of the two correlated delay columns.
+
+Q: Why is LIME's R2 so low? Did you try to fix it?
+A: The model is very non-linear with interactions; one straight line
+   can't fit it. We tried smaller/larger kernel widths and no
+   discretization - none helped (smaller was worse).
+
+Q: Then why show LIME at all?
+A: The brief asks for it, and showing its R2 next to every explanation
+   teaches the user when not to trust it. Its direction still agrees
+   with SHAP 98% of the time.
+
+Q: Why trust SHAP more?
+A: It is exact (error ~5e-9), deterministic for tree models (TreeSHAP),
+   and changes from passenger to passenger as expected.
+
+Q: Is LIME stable?
+A: Yes for big effects: top 2 identical across 5 seeds (CV ~3%), no sign
+   flips. Small effects can swap places (CV ~13-15%). Stable is not the
+   same as correct.
+
+Q: What is the most important feature?
+A: SHAP: Inflight wifi (0.185), then Type of Travel and Customer Type.
+   LIME says Type of Travel, because its bins hide wifi's up-down effect.
+
+Q: Why probability scale and not log-odds?
+A: So SHAP values add up to P(Satisfied), which users understand, and so
+   LIME and SHAP explain the same output.
+
+Q: Why ordinal codes and not one-hot?
+A: All categories have only 2-3 values, trees handle codes fine, and each
+   feature stays one column so explanations map back to the input.
+
+Q: Why 100 background rows for SHAP?
+A: Common choice: enough to estimate the average prediction, fast
+   enough for the app. A different background gives a different baseline.
