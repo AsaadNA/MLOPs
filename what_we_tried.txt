@@ -71,7 +71,7 @@ TRAINING set only. Test set used once at the end.
   Model                 CV AUC  Train acc  Test acc  Test F1  Test AUC
   --------------------  ------  ---------  --------  -------  --------
   Logistic Regression   0.9260    0.874     0.875     0.853    0.927
-  LR with Elastic Net   0.9261    0.875     0.875     0.853    0.927
+  LR with Elastic Net   0.9261    0.874     0.875     0.853    0.927
   Random Forest         0.9937    1.000     0.962     0.955    0.994
   Gradient Boosting *   0.9946    0.967     0.963     0.957    0.995
   (* final model)
