@@ -21,6 +21,8 @@ COPY artifacts/ artifacts/
 EXPOSE 5000
 
 # 6) Start the app with gunicorn (a production web server for Flask)
-#    --workers 2: handle 2 requests at the same time
+#    --workers 2: 2 separate copies of the app
+#    --worker-class gthread --threads 4: each copy has 4 threads, so a browser that opens
+#      a connection and leaves it idle blocks only one thread, not the whole app
 #    --timeout 120: give LIME/SHAP enough time on slow requests
-CMD ["gunicorn", "--chdir", "2_web_app", "--bind", "0.0.0.0:5000", "--workers", "2", "--timeout", "120", "app:app"]
+CMD ["gunicorn", "--chdir", "2_web_app", "--bind", "0.0.0.0:5000", "--workers", "2", "--worker-class", "gthread", "--threads", "4", "--timeout", "120", "app:app"]

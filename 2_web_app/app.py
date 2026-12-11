@@ -9,6 +9,7 @@ The app only LOADS the saved model and explainers from artifacts/. It never retr
 
 import io
 import base64
+import threading
 import matplotlib
 matplotlib.use("Agg")                 # draw charts without a screen (needed on a server)
 import matplotlib.pyplot as plt
@@ -24,6 +25,10 @@ app = Flask(__name__)
 model, info, lime_explainer, shap_explainer = load_artifacts()
 FEATURES = info["features"]
 CATEGORIES = info["category_maps"]       # e.g. {"Class": {"Eco": 0, "Eco Plus": 1, "Business": 2}, ...}
+
+# The server runs several threads. Matplotlib (the charts) is not safe to use from two threads
+# at once, so only one request at a time may compute explanations and draw charts.
+chart_lock = threading.Lock()
 
 # Allowed (min, max) for the number inputs: the ranges seen in the training data
 NUMBERS = {"Age": (7, 85), "Flight Distance": (31, 5000),
@@ -96,17 +101,18 @@ def index():
     # Prediction
     prob = model.predict_proba(row)[0, 1]                  # P(Satisfied)
 
-    # Explanations (both explain P(Satisfied), on the probability scale)
-    lime_result = explain_lime(lime_explainer, model, row)
-    shap_result = explain_shap(shap_explainer, model, row)
-    agree = agreement(lime_result["weights"], shap_result["values"])
+    with chart_lock:                          # one request at a time from here (see chart_lock above)
+        # Explanations (both explain P(Satisfied), on the probability scale)
+        lime_result = explain_lime(lime_explainer, model, row)
+        shap_result = explain_shap(shap_explainer, model, row)
+        agree = agreement(lime_result["weights"], shap_result["values"])
 
-    # Charts: LIME bar chart and SHAP waterfall
-    lime_fig = lime_result["explanation"].as_pyplot_figure(label=1)
-    lime_fig.set_size_inches(7, 8)          # taller chart, so all 22 feature labels are readable
-    lime_chart = chart_to_text(lime_fig)
-    shap.plots.waterfall(shap_result["explanation"], max_display=10, show=False)
-    shap_chart = chart_to_text(plt.gcf())
+        # Charts: LIME bar chart and SHAP waterfall
+        lime_fig = lime_result["explanation"].as_pyplot_figure(label=1)
+        lime_fig.set_size_inches(7, 8)          # taller chart, so all 22 feature labels are readable
+        lime_chart = chart_to_text(lime_fig)
+        shap.plots.waterfall(shap_result["explanation"], max_display=10, show=False)
+        shap_chart = chart_to_text(plt.gcf())
 
     # Plain-language reasons: the top 3 SHAP features and whether each helped or hurt
     reasons = [(f, values[f], "more" if shap_result["values"][f] > 0 else "less") for f in agree["shap_top3"]]
