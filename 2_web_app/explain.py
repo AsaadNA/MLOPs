@@ -19,9 +19,12 @@ from lime.lime_tabular import LimeTabularExplainer
 ARTIFACTS = Path(__file__).resolve().parent.parent / "artifacts"
 
 
-def make_lime_explainer(training_data, info, seed=42):
+def make_lime_explainer(training_data, info, seed=42, kernel_width=None):
     """Create a LIME explainer. Used by build_explainers.py (seed 42) and by the
-    seed-stability check in Section 3 (5 different seeds)."""
+    seed-stability and kernel-width checks in Section 3.
+
+    kernel_width controls how "local" LIME is: fake passengers closer than about this
+    distance get most of the weight. None = LIME's default, 0.75 * sqrt(number of features)."""
     features = info["features"]
 
     # The 4 text columns were turned into numbers (for example Class: Eco=0, Eco Plus=1, Business=2).
@@ -40,6 +43,7 @@ def make_lime_explainer(training_data, info, seed=42):
         categorical_names=categorical_names,
         mode="classification",                             # we predict a class, so LIME explains its probability
         random_state=seed,                                 # fixed seed, so results can be reproduced
+        kernel_width=kernel_width,                         # None = LIME's default
     )
 
 
